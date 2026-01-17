@@ -30,13 +30,36 @@ function normalizeMessage(webhookBody) {
     const changes = entry?.changes?.[0];
     const value = changes?.value;
     
+    logger.debug('🔍 Extracting message from webhook', {
+      hasEntry: !!entry,
+      hasChanges: !!changes,
+      hasValue: !!value,
+      hasMessages: !!value?.messages,
+      messageCount: value?.messages?.length || 0
+    });
+    
     if (!value?.messages?.[0]) {
-      logger.debug('No message in webhook payload');
+      logger.warn('⚠️ No message found in webhook payload', {
+        webhookKeys: Object.keys(webhookBody || {}),
+        entryKeys: entry ? Object.keys(entry) : [],
+        changesKeys: changes ? Object.keys(changes) : [],
+        valueKeys: value ? Object.keys(value) : []
+      });
       return null;
     }
     
     const message = value.messages[0];
     const contact = value.contacts?.[0];
+    
+    logger.info('📨 Message extracted', {
+      messageType: message.type,
+      messageId: message.id,
+      from: message.from,
+      hasText: !!message.text,
+      textBody: message.text?.body?.slice(0, 50),
+      hasInteractive: !!message.interactive,
+      hasButton: !!message.button
+    });
     
     const base = {
       userId: message.from,
@@ -48,17 +71,32 @@ function normalizeMessage(webhookBody) {
     // Handle different message types
     switch (message.type) {
       case 'text':
+        const textContent = message.text?.body || '';
+        logger.info('✅ Normalized as TEXT message', {
+          userId: base.userId,
+          textLength: textContent.length,
+          textPreview: textContent.slice(0, 100)
+        });
         return {
           ...base,
           type: 'text',
-          text: message.text?.body || ''
+          text: textContent
         };
         
       case 'interactive':
+        logger.info('✅ Normalized as INTERACTIVE message', {
+          userId: base.userId,
+          interactiveType: message.interactive?.type
+        });
         return normalizeInteractive(base, message.interactive);
         
       case 'button':
         // Quick reply button
+        logger.info('✅ Normalized as BUTTON message', {
+          userId: base.userId,
+          buttonId: message.button?.payload,
+          buttonText: message.button?.text
+        });
         return {
           ...base,
           type: 'button',
@@ -67,7 +105,11 @@ function normalizeMessage(webhookBody) {
         };
         
       default:
-        logger.warn(`Unknown message type: ${message.type}`);
+        logger.warn(`⚠️ Unknown message type: ${message.type}`, {
+          userId: base.userId,
+          messageType: message.type,
+          messageKeys: Object.keys(message)
+        });
         return {
           ...base,
           type: 'unknown',
@@ -75,7 +117,10 @@ function normalizeMessage(webhookBody) {
         };
     }
   } catch (error) {
-    logger.error('Error normalizing message', { error: error.message });
+    logger.error('❌ Error normalizing message', { 
+      error: error.message,
+      stack: error.stack
+    });
     return null;
   }
 }

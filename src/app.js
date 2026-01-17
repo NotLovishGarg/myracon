@@ -17,10 +17,17 @@ app.use(express.urlencoded({ extended: true }));
 
 // Request logging middleware
 app.use((req, res, next) => {
-  if (req.path === '/test/message') {
+  // Log webhook requests in detail (important for debugging cloudflared)
+  if (req.path === '/webhook' || req.path === '/test/message') {
     logger.info(`📥 ${req.method} ${req.path}`, {
       query: Object.keys(req.query).length > 0 ? req.query : undefined,
-      body: req.body && Object.keys(req.body).length > 0 ? req.body : undefined
+      body: req.body && Object.keys(req.body).length > 0 ? req.body : undefined,
+      headers: {
+        'user-agent': req.headers['user-agent'],
+        'content-type': req.headers['content-type'],
+        'x-forwarded-for': req.headers['x-forwarded-for'],
+        'host': req.headers['host']
+      }
     });
   } else {
     logger.debug(`${req.method} ${req.path}`, {
